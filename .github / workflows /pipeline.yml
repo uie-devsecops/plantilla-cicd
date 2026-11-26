@@ -1,0 +1,84 @@
+# Pipeline de CI/CD con comprobaciones de seguridad integradas.
+# Laboratorio del Tema 16 — Seguridad en el Software y Desarrollo Seguro de Aplicaciones.
+#
+# Tres comprobaciones (SAST, SCA, secretos) y un despliegue SIMULADO que solo
+# se ejecuta si las tres pasan. La POLITICA DE BLOQUEO esta marcada en cada paso:
+# son las lineas que modificaras durante la practica.
+
+name: Pipeline CI/CD seguro
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:        # permite lanzarlo a mano desde la pestana Actions
+
+# Minimo privilegio: este pipeline solo necesita leer el codigo del repositorio.
+permissions:
+  contents: read
+
+jobs:
+
+  # ---------------- SAST: analisis estatico del codigo (tema 10) ----------------
+  sast:
+    name: SAST (Bandit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4          # (en un pipeline real, fijar por SHA — tema 16)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar Bandit
+        run: pip install bandit
+      - name: Analisis estatico (SAST)
+        # >>> POLITICA DE BLOQUEO <<<
+        # Bloquea si hay hallazgos de severidad MEDIA o superior.
+        #   - Para relajar:   --severity-level high
+        #   - Para solo informar (no bloquear):  anade  --exit-zero
+        run: bandit -r . --severity-level medium
+
+  # ---------------- SCA: vulnerabilidades en las dependencias (tema 12) ----------------
+  sca:
+    name: SCA (Trivy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar Trivy
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
+            | sh -s -- -b "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Analisis de dependencias (SCA)
+        # >>> POLITICA DE BLOQUEO <<<
+        # Bloquea ante vulnerabilidades CRITICAL o HIGH.
+        #   - Para relajar:   --severity CRITICAL
+        #   - Para solo informar (no bloquear):  --exit-code 0
+        run: trivy fs --scanners vuln --severity CRITICAL,HIGH --exit-code 1 --no-progress .
+
+  # ---------------- Secretos: credenciales en el codigo (tema 15) ----------------
+  secrets:
+    name: Escaneo de secretos (Trivy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar Trivy
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
+            | sh -s -- -b "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Escaneo de secretos
+        # >>> POLITICA DE BLOQUEO <<<
+        # Bloquea si encuentra algun secreto en el codigo.
+        #   - Para solo informar (no bloquear):  --exit-code 0
+        run: trivy fs --scanners secret --exit-code 1 --no-progress .
+
+  # ---------------- Despliegue SIMULADO ----------------
+  deploy:
+    name: Desplegar (simulado)
+    runs-on: ubuntu-latest
+    # >>> POLITICA DE BLOQUEO (la mas importante) <<<
+    # 'needs' hace que el despliegue SOLO se ejecute si las tres comprobaciones pasan.
+    # Si quitas un nombre de esta lista, esa comprobacion deja de bloquear el despliegue.
+    needs: [sast, sca, secrets]
+    steps:
+      - name: Desplegar
+        run: echo "OK - las tres comprobaciones han pasado. Desplegando (simulado)..."
