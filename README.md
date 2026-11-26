@@ -1,4 +1,4 @@
-# Plantilla — Pipeline CI/CD seguro (Tema 16)
+# Plantilla: Pipeline CI/CD seguro (Tema 16)
 
 Repositorio **plantilla** para el laboratorio autoguiado del Tema 16 de la asignatura
 *Seguridad en el Software y Desarrollo Seguro de Aplicaciones*.
